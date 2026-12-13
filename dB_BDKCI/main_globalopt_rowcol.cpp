@@ -48,6 +48,7 @@ An example of an input matrix will be:
 #include <fstream>
 #include <string>
 #include <iomanip>
+#include <numeric>
 
 using namespace std;
 
@@ -92,6 +93,18 @@ int TargetsFound;
 int InitDist[MaxBaseSize]; // storing the initial distance
 long long int NewBase; //global variable containing a candidate new base
 mt19937 rand_generator;
+
+// Seeds: every trial is seeded with BaseSeed + trial index and the seed is
+// logged with its result, so any circuit can be regenerated later.
+// Usage: ./bp_xor... <matrix_name> [base_seed] [trials] < matrix_file
+//   reproduce one trial: ./bp_xor... <matrix_name> <trial_seed> 1 < matrix_file
+unsigned long long BaseSeed = 0;
+unsigned long long TrialSeed = 0;
+
+void SeedTrial(unsigned long long seed) {
+    seed_seq seq{(unsigned)(seed & 0xffffffffULL), (unsigned)(seed >> 32)};
+    rand_generator.seed(seq);
+}
 
 struct Element
 {
@@ -223,7 +236,7 @@ bool iwsec_xor3_postprocessing() {
 
     // Random shuffle to arbitrarily pick in case of multiple candidates.
     // In case of equal depth, this ensures random tie break.
-    random_shuffle(variables.begin(), variables.end());
+    shuffle(variables.begin(), variables.end(), rand_generator);
 
     for (auto &var:variables) {
         auto i = fan_out[var];
@@ -275,6 +288,13 @@ int main(int argc, char *argv[]) {
         return 1;
     }
     string mat = argv[1];
+    if (argc > 2) {
+        BaseSeed = strtoull(argv[2], NULL, 10);
+    } else {
+        random_device rd;
+        BaseSeed = ((unsigned long long)rd() << 32) | rd();
+    }
+    cout << "Base seed: " << BaseSeed << endl;
     // reading the target matrix in text file
     // setting up the distance
     ReadTargetMatrix();
@@ -287,7 +307,8 @@ int main(int argc, char *argv[]) {
     int BestDepth = LARGE;
     clock_t start = clock();
     int best_time;
-    int iterations = TIME_LIMIT;
+    int iterations = (argc > 3) ? atoi(argv[3]) : TIME_LIMIT;
+    const int total_iterations = iterations;
     ofstream logs;
     string log_file;
     #ifdef LESS_THAN
@@ -338,6 +359,17 @@ int main(int argc, char *argv[]) {
         XorCost2 = 0;
         XorCost3 = 0;
         XorCost4 = 0;
+        // one seed per trial: BaseSeed + trial index (0-based)
+        TrialSeed = BaseSeed + (unsigned long long)(total_iterations - iterations - 1);
+        SeedTrial(TrialSeed);
+        // make each trial independent of the previous ones:
+        // - row/col were shuffled on top of the previous trial's permutation
+        // - depth_map kept t-signals of earlier trials, inflating the reported depth
+        iota(row.begin(), row.end(), 0);
+        iota(col.begin(), col.end(), 0);
+        depth_map.clear();
+        unordered_map<string, vector<string> >().swap(iwsec_graph);
+        insert_order.clear();
         // refreshing the distance and base for subsequent rounds
         refreshDistAndTarget();
         InitBase();
@@ -364,12 +396,13 @@ int main(int argc, char *argv[]) {
         }
         if (((BestCost1-XorCost1) > 1e-3) || ((BestCost2-XorCost2) > 1e-3) || ((BestCost3-XorCost3) > 1e-3) || ((BestCost4-XorCost4) > 1e-3) || ((BestCount-XorCount) > 1e-3))
         {
-	    int trial_no = TIME_LIMIT - iterations;
-	    cout << "Trial No: "<< trial_no << endl;
+	    int trial_no = total_iterations - iterations;
+	    cout << "Trial No: "<< trial_no << ", Seed: " << TrialSeed << endl;
         if(_returnVal2 != 2 )
-	    logs << "Trial No: "<< trial_no << endl;
+	    logs << "Trial No: "<< trial_no << ", Seed: " << TrialSeed << endl;
 
-        depth = max_element(depth_map.begin(), depth_map.end(),
+        // depth_map is empty when no gate was added (every output is a single input)
+        depth = depth_map.empty() ? 0 : max_element(depth_map.begin(), depth_map.end(),
     [](const pair<string, int>& p1, const pair<string, int>& p2) {
         return p1.second < p2.second; })->second;
 
@@ -479,7 +512,9 @@ int main(int argc, char *argv[]) {
                         logs << out << endl;
                     }
                 }
-                iwsec_graph.clear();
+                // swap instead of clear(): clear() keeps the bucket count, so the
+                // iteration order (and the IWSEC shuffle) would depend on earlier trials
+                unordered_map<string, vector<string> >().swap(iwsec_graph);
                 insert_order.clear();
             #else
                 for (int j = 0; j < XorCount; j++) {
@@ -1078,7 +1113,7 @@ int RNBP(Element AllElements[], int counter)
     }
 
     // randomly choose one of the candidates
-    rand_generator.seed(time(0));
+    // seeded once per trial in main (SeedTrial); no time(0) reseed here
     uniform_int_distribution<int> rand_distribution(0,candidates.size()-1);
     int rand_num = rand_distribution(rand_generator);
     return candidates[rand_num];
@@ -1245,7 +1280,7 @@ void refreshDist(){
 
 void refreshDistAndTarget(){
     
-    rand_generator.seed(time(0));
+    // seeded once per trial in main (SeedTrial); no time(0) reseed here
 
     shuffle(row.begin(), row.end(), rand_generator);
     shuffle(col.begin(), col.end(), rand_generator);
