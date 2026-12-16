@@ -82,6 +82,8 @@ enum class Gate { XOR2, XOR3, XOR4 };
 int NumInputs;
 int NumTargets;
 int XorCount, Xor2Count, Xor3Count, Xor4Count, depth;
+int MaxDepth = 4; // depth bound of every new gate (one level per XOR2/XOR3/XOR4 cell); --max-depth N;
+                  // only the XOR3/XOR4 search applies it
 float XorCost1, XorCost2, XorCost3, XorCost4;
 long long int Target[MaxBaseSize];
 int Dist[MaxBaseSize]; //distance from current base to Target[i]
@@ -283,6 +285,31 @@ bool iwsec_xor3_postprocessing() {
 }
 
 int main(int argc, char *argv[]) {
+    // "--max-depth N" may stand anywhere; it is removed before the positional arguments
+    // (matrix name, seed, iterations) are read.
+    {
+        int k = 1;
+        for (int i = 1; i < argc; i++) {
+            if (string(argv[i]) == "--max-depth") {
+                char *end = nullptr;
+                long v = (i + 1 < argc) ? strtol(argv[i + 1], &end, 10) : 0;
+                if (i + 1 >= argc || *end != '\0' || v < 1 || v > 64) {
+                    cout << "--max-depth needs an integer between 1 and 64\n";
+                    return 1;
+                }
+#if !defined(XOR3C) && !defined(XOR4C)
+                // The XOR2-only search (EasyMove, PickNewBaseElement) has no depth bound.
+                cout << "--max-depth needs a build with XOR3 or XOR4 gates; the XOR2-only search has no depth bound\n";
+                return 1;
+#endif
+                MaxDepth = (int)v;
+                i++;
+            } else {
+                argv[k++] = argv[i];
+            }
+        }
+        argc = k;
+    }
     if(argc < 2) {
         cout << "Pass matrix name\n";
         return 1;
@@ -295,6 +322,7 @@ int main(int argc, char *argv[]) {
         BaseSeed = ((unsigned long long)rd() << 32) | rd();
     }
     cout << "Base seed: " << BaseSeed << endl;
+    if (MaxDepth != 4) cout << "Max depth: " << MaxDepth << endl;
     // reading the target matrix in text file
     // setting up the distance
     ReadTargetMatrix();
@@ -712,7 +740,7 @@ int EasyMoveXOR3() {
                 if ((Base[i] ^ Base[j]) == Target[t]) {
                     a = Program[i].substr(0, Program[i].find(" "));
                     b = Program[j].substr(0, Program[j].find(" "));
-                    if(depths[i] + 1 > 4 || depths[j] + 1 > 4){
+                    if(depths[i] + 1 > MaxDepth || depths[j] + 1 > MaxDepth){
                         _foundone = false;
                     }
                     break;
@@ -729,7 +757,7 @@ int EasyMoveXOR3() {
                         b = Program[j].substr(0, Program[j].find(" "));
                         c = Program[k].substr(0, Program[k].find(" "));
                         found = true;
-                        if(depths[i] + 1 > 4 || depths[j] + 1 > 4 || depths[k] + 1 > 4){
+                        if(depths[i] + 1 > MaxDepth || depths[j] + 1 > MaxDepth || depths[k] + 1 > MaxDepth){
                             _foundone = false;
                         }
                         break; 
@@ -751,7 +779,7 @@ int EasyMoveXOR3() {
 			    c = Program[k].substr(0, Program[k].find(" "));
 			    d = Program[l].substr(0, Program[l].find(" "));
 			    found = true;
-                if(depths[i] + 1 > 4 || depths[j] + 1 > 4 || depths[k] + 1 > 4 || depths[l] + 1 > 4){
+                if(depths[i] + 1 > MaxDepth || depths[j] + 1 > MaxDepth || depths[k] + 1 > MaxDepth || depths[l] + 1 > MaxDepth){
                     _foundone = false;
                 }
 			    break;
@@ -830,7 +858,7 @@ void PickNewBaseElementXOR3() {
 
     for (int i = 0; i < BaseSize; i++) {
         for (int j = i+1; j < BaseSize; j++) {
-            if(depths[i] + 1 > 4 || depths[j] + 1 > 4){
+            if(depths[i] + 1 > MaxDepth || depths[j] + 1 > MaxDepth){
                 //cout<<"Depth limit exceeded"<<endl;
                 continue;
             }
@@ -848,7 +876,7 @@ void PickNewBaseElementXOR3() {
             counter++;
 
             for(int k = j+1; k < BaseSize; k++) {
-                if(depths[i] + 1 > 4 || depths[j] + 1 > 4 || depths[k] + 1 > 4){
+                if(depths[i] + 1 > MaxDepth || depths[j] + 1 > MaxDepth || depths[k] + 1 > MaxDepth){
                     /* cout<<"Depth limit exceeded3"<<endl; */
                     continue;
                 }

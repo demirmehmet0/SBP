@@ -12,8 +12,14 @@ parser.add_argument('-xor2c', type=float, required=True, help='Cost of XOR2 gate
 parser.add_argument('-iterations', type=int, required=True, help='Number of iterations')
 parser.add_argument('-path', type=str, required=False, help='Path for matrix file', default='.')
 parser.add_argument('-matrix', type=str, required=True, help='Name of matrix file')
+parser.add_argument('-max_depth', type=int, required=False, default=4,
+                    help='Depth bound of every gate, one level per XOR2/XOR3/XOR4 cell (default 4); '
+                         'needs -xor3c or -xor4c')
 
 args = parser.parse_args()
+if args.max_depth != 4 and args.xor3c is None and args.xor4c is None:
+    print("-max_depth needs XOR3 or XOR4 gates (-xor3c / -xor4c); the XOR2-only search has no depth bound")
+    exit(1)
 
 files = glob.glob(args.path + "/*")
 
@@ -79,9 +85,10 @@ out = os.system(rnbp_less_than)
 if out != 0:
     exit(1)
 
+depth_opt = '' if args.max_depth == 4 else ' --max-depth {}'.format(args.max_depth)
 commands = [
-    './' + rnbp_exe + ' ' + args.matrix + ' < ' + args.path + "/" + args.matrix,
-    './' + rnbp_less_than_exe + ' ' + args.matrix + ' < ' + args.path + "/" + args.matrix,
+    './' + rnbp_exe + ' ' + args.matrix + depth_opt + ' < ' + args.path + "/" + args.matrix,
+    './' + rnbp_less_than_exe + ' ' + args.matrix + depth_opt + ' < ' + args.path + "/" + args.matrix,
 ]
 
 processes = [Popen(cmd, shell=True) for cmd in commands]

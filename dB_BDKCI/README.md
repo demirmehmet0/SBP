@@ -7,6 +7,7 @@ foo@bar:~$ python3 run_bp_xor3.py --help
 
 usage: run_bp_xor3.py [-h] [-xor4c XOR4C] [-xor3c XOR3C] [-iwsec] -xor2c XOR2C
                       -iterations ITERATIONS [-path PATH] -matrix MATRIX
+                      [-max_depth MAX_DEPTH]
 
 Run Boyar-Peralta with XOR2 / XOR3 / XOR4
 
@@ -20,6 +21,9 @@ optional arguments:
                         Number of iterations
   -path PATH            Path for matrix file
   -matrix MATRIX        Name of matrix file
+  -max_depth MAX_DEPTH  Depth bound of every gate, one level per XOR2/XOR3/XOR4
+                        cell (default 4); needs -xor3c or -xor4c, since the
+                        XOR2-only search has no depth bound
 ```
 
 #### Examples
